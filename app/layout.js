@@ -1,11 +1,5 @@
 import "./globals.css";
-import { Cinzel, Cormorant_Garamond, Great_Vibes } from "next/font/google";
-
-const cinzel = Cinzel({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-cinzel"
-});
+import { Cormorant_Garamond, Great_Vibes } from "next/font/google";
 
 const cormorant = Cormorant_Garamond({
   subsets: ["latin"],
@@ -28,9 +22,9 @@ const siteUrl =
       ? `https://${process.env.VERCEL_URL}`
       : "http://localhost:3000");
 
-const title = "Gafrujama & Sanjeeda — Wedding Invitation";
+const title = "Gafrujama & Sanjeeda — Nikah Invitation";
 const description =
-  "You are cordially invited to the wedding of Gafrujama and Sanjeeda. Wednesday, 24 March 2027 at 7:00 PM, Ramnagar Wedding Hall, Bihar.";
+  "Assalamu Alaikum. You are cordially invited to the Nikah of Gafrujama and Sanjeeda. Wednesday, 24 March 2027 at 7:00 PM, Function Garden, Ramnagar, Bihar.";
 
 export const metadata = {
   metadataBase: new URL(siteUrl),
@@ -43,7 +37,7 @@ export const metadata = {
     "Gafrujama",
     "Sanjeeda",
     "Bihar",
-    "Ramnagar Wedding Hall",
+    "Function Garden Ramnagar",
     "24 March 2027"
   ],
   icons: {
@@ -81,32 +75,27 @@ export const metadata = {
   appleWebApp: {
     capable: true,
     title: "Wedding Invite",
-    statusBarStyle: "default"
+    statusBarStyle: "black-translucent"
   },
   formatDetection: {
     telephone: false
   },
   other: {
-    "mobile-web-app-capable": "yes"
+    "apple-mobile-web-app-capable": "yes" // Next only emits the unprefixed name; older iPhones need this one
   }
 };
 
 export const viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f6ddd6" },
-    { media: "(prefers-color-scheme: dark)", color: "#f6ddd6" }
-  ],
+  themeColor: "#a9745f",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: "cover",
   colorScheme: "light"
 };
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={`${cinzel.variable} ${cormorant.variable} ${script.variable}`}>
+    <html lang="en" className={`${cormorant.variable} ${script.variable}`}>
       <body>{children}</body>
     </html>
   );

@@ -1,412 +1,460 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { addToCalendar } from "./calendar";
+import { EVENTS, RSVP_WHATSAPP, VENUE, VENUE_PHOTOS, WEDDING_AT } from "./details";
+import VenueMap from "./map";
+import { EventIcon, Khatam, Shapes } from "./motifs";
+import Petals, { petalBurst } from "./petals";
+import ScratchDate from "./scratch";
+import { goFullscreen } from "./fullscreen";
+import Tabs from "./tabs";
+import { AYAH, BISMILLAH } from "./verses";
 
-const WEDDING_AT = new Date("2027-03-24T19:00:00+05:30");
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function pad(value) {
-  return String(value).padStart(2, "0");
-}
-
-function timeLeft(now) {
-  const diff = WEDDING_AT.getTime() - now;
-  if (diff <= 0) {
-    return { days: 0, hours: 0, minutes: 0, seconds: 0, done: true };
-  }
-  const total = Math.floor(diff / 1000);
-  return {
-    days: Math.floor(total / 86400),
-    hours: Math.floor((total % 86400) / 3600),
-    minutes: Math.floor((total % 3600) / 60),
-    seconds: total % 60,
-    done: false
-  };
-}
-
-const PAGES = [
-  {
-    src: "/pages/page-04-invitation.png",
-    title: "The Wedding",
-    alt: "Wedding invitation for Gafrujama and Sanjeeda, Wednesday 24 March 2027."
-  },
-  {
-    src: "/pages/page-05-countdown.png",
-    title: "Countdown",
-    alt: "Wedding countdown to the celebration."
-  },
-  {
-    src: "/pages/page-06-events.png",
-    title: "Events",
-    alt: "Mehndi, Sangeet, wedding ceremony, and reception."
-  },
-  {
-    src: "/pages/page-07-venue.png",
-    title: "Venue",
-    alt: "Ramnagar Wedding Hall, Bihar."
-  },
-  {
-    src: "/pages/page-08-thankyou.png",
-    title: "Thank You",
-    alt: "Thank you for being a part of our special journey."
-  }
-];
-
-function Flower({ className }) {
+function Arch({ time }) {
   return (
-    <svg className={className} viewBox="0 0 120 120" aria-hidden="true">
-      <ellipse cx="34" cy="78" rx="16" ry="7" transform="rotate(-40 34 78)" fill="#6f9a74" />
-      <ellipse cx="86" cy="76" rx="15" ry="6" transform="rotate(38 86 76)" fill="#5f8a66" />
-      <ellipse cx="46" cy="58" rx="16" ry="22" transform="rotate(-24 46 58)" fill="#a33b4c" />
-      <ellipse cx="72" cy="56" rx="16" ry="22" transform="rotate(22 72 56)" fill="#c45b6c" />
-      <ellipse cx="58" cy="50" rx="14" ry="18" fill="#e7a8b0" />
-      <circle cx="58" cy="54" r="6" fill="#6e2432" />
-      <circle cx="58" cy="54" r="2.4" fill="#e7c98a" />
-      <circle cx="28" cy="46" r="3" fill="#f4d2d6" />
-      <circle cx="92" cy="44" r="2.4" fill="#f4d2d6" />
-      <circle cx="40" cy="34" r="2" fill="#e7c98a" />
-    </svg>
+    <div className={`arch arch-${time}`} aria-hidden="true">
+      <i className="arch-foot" />
+      <i className="arch-head" />
+    </div>
   );
 }
 
-function chime() {
-  const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  if (!AudioCtx) return;
-  const ctx = new AudioCtx();
-  [523.25, 659.25, 783.99].forEach((freq, index) => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    const start = ctx.currentTime + index * 0.11;
-    osc.type = "sine";
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(0.045, start + 0.03);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + 1.1);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(start);
-    osc.stop(start + 1.15);
-  });
-  window.setTimeout(() => ctx.close(), 2200);
+function Roses({ at }) {
+  // The wrapper is mirrored into its corner; only the picture inside is animated.
+  return (
+    <span className={`roses ${at}`} aria-hidden="true">
+      <img src="/scene/roses-corner.webp" alt="" />
+    </span>
+  );
+}
+
+// Arabic is drawn from outlines (Amiri Quran, shaped by HarfBuzz): Safari's engine
+// shifted some words off the line with live text, which is not acceptable for Quran.
+function Arabic({ src, text, className = "" }) {
+  return <img className={`arabic ${className}`} src={src} alt={text} lang="ar" />;
+}
+
+function Countdown() {
+  const [now, setNow] = useState(null);
+  useEffect(() => {
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const left = now === null ? null : Math.floor((Date.parse(WEDDING_AT) - now) / 1000);
+  if (left !== null && left <= 0) return <p className="begun">The celebrations have begun</p>;
+
+  const units = [
+    ["days", 86400, Infinity],
+    ["hours", 3600, 24],
+    ["minutes", 60, 60],
+    ["seconds", 1, 60]
+  ];
+  return (
+    <div className="countdown" role="timer" aria-live="off">
+      {units.map(([name, size, wrap]) => {
+        const value = left === null ? "–" : String(Math.floor(left / size) % wrap).padStart(2, "0");
+        return (
+          <div key={name}>
+            <b>
+              <span key={value}>{value}</span>
+            </b>
+            <small>{name}</small>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function shareLink() {
+  const text = `Assalamu Alaikum! You are invited to the Nikah of Gafrujama & Sanjeeda. Open the invitation: ${location.origin}`;
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
 export default function Invitation() {
-  const [phase, setPhase] = useState("cover");
-  const [page, setPage] = useState(0);
-  const [dir, setDir] = useState(1);
-  const [turning, setTurning] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
-  const lock = useRef(false);
-  const timers = useRef([]);
-
-  useEffect(() => {
-    return () => timers.current.forEach((id) => window.clearTimeout(id));
-  }, []);
-
-  const showClock = phase === "browse" && page === 1;
-  useEffect(() => {
-    if (!showClock) return;
-    setNow(Date.now());
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [showClock]);
-
-  const left = timeLeft(now);
-
-  function clearTimers() {
-    timers.current.forEach((id) => window.clearTimeout(id));
-    timers.current = [];
-  }
-
-  function later(fn, ms) {
-    const id = window.setTimeout(fn, ms);
-    timers.current.push(id);
-  }
-
-  function openCover() {
-    if (phase !== "cover") return;
-    playMusic(true);
-    setPhase("sealed");
-  }
-
-  function openBox() {
-    if (phase !== "sealed" || lock.current) return;
-    lock.current = true;
-    playMusic(true);
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce) {
-      setPhase("browse");
-      return;
-    }
-    clearTimers();
-    setPhase("opening");
-    chime();
-    later(() => setPhase("rising"), 1100);
-    later(() => setPhase("browse"), 2500);
-  }
-
-  function closeInvite() {
-    if (phase !== "browse") return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce) {
-      setPage(0);
-      setPhase("sealed");
-      lock.current = false;
-      return;
-    }
-    clearTimers();
-    setPhase("revealed");
-    later(() => setPhase("closing"), 50);
-    later(() => {
-      setPage(0);
-      setPhase("sealed");
-      lock.current = false;
-    }, 1150);
-  }
-
-  function go(next) {
-    const target = Math.max(0, Math.min(PAGES.length - 1, next));
-    if (target === page || turning) return;
-    setDir(target > page ? 1 : -1);
-    setTurning(true);
-    later(() => {
-      setPage(target);
-      setTurning(false);
-    }, 420);
-  }
-
-  function forward() {
-    if (phase === "cover") openCover();
-    else if (phase === "sealed") openBox();
-    else if (phase === "browse" && page === PAGES.length - 1) closeInvite();
-    else if (phase === "browse") go(page + 1);
-  }
-
-  function back() {
-    if (phase === "sealed") setPhase("cover");
-    else if (phase === "browse") go(page - 1);
-  }
-
-  useEffect(() => {
-    function onKey(event) {
-      if (event.key === "ArrowRight" || event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        forward();
-      }
-      if (event.key === "ArrowLeft") back();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [phase, page]);
-
-  const touchX = useRef(null);
-  const audioRef = useRef(null);
-  const startedMusic = useRef(false);
-  const [muted, setMuted] = useState(false);
+  const root = useRef(null);
+  const gate = useRef(null);
+  const audio = useRef(null);
+  const opening = useRef(false);
+  const [open, setOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
-
-  function playMusic(force = false) {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (muted && !force) return;
-    if (force) {
-      setMuted(false);
-      audio.muted = false;
-    }
-    audio.volume = 0.55;
-    if (!audio.paused && !audio.ended) {
-      setPlaying(true);
-      startedMusic.current = true;
-      return;
-    }
-    const kick = () => {
-      const pending = audio.play();
-      if (!pending) return;
-      pending
-        .then(() => {
-          startedMusic.current = true;
-          setPlaying(true);
-        })
-        .catch(() => setPlaying(false));
-    };
-    if (audio.readyState >= 2) kick();
-    else {
-      const onReady = () => {
-        audio.removeEventListener("canplay", onReady);
-        kick();
-      };
-      audio.addEventListener("canplay", onReady);
-      audio.load();
-    }
-  }
+  const [guest, setGuest] = useState("");
 
   useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    audio.load();
+    history.scrollRestoration = "manual";
+    scrollTo(0, 0);
+    setGuest((new URLSearchParams(location.search).get("to") || "").trim().slice(0, 40));
   }, []);
 
-  const label =
-    phase === "cover"
-      ? "Invitation"
-      : phase === "sealed"
-        ? "Envelope"
-        : phase === "browse"
-          ? PAGES[page].title
-          : "Opening";
+  useEffect(() => {
+    document.documentElement.classList.toggle("locked", !open);
+  }, [open]);
 
-  const hint =
-    phase === "cover"
-      ? "Tap to open the invitation"
-      : phase === "sealed"
-        ? "Tap the envelope to open"
-        : phase === "browse" && page === PAGES.length - 1
-          ? "Tap to close"
-          : phase === "browse"
-            ? "Tap to continue"
-            : phase === "closing"
-              ? "Closing…"
-              : "Opening…";
+  // Scroll story
+  useEffect(() => {
+    gsap.registerPlugin(ScrollTrigger);
+    const still = calm();
+    const ctx = gsap.context(() => {
+      const fly = gsap.timeline({
+        defaults: { ease: "none" },
+        scrollTrigger: { trigger: ".fly", start: "top top", end: "bottom bottom", scrub: still ? true : 0.6 }
+      });
+      if (!still) {
+        fly
+          .to(".fly .arch", { scale: 2.7, duration: 7, ease: "power1.in" }, 0)
+          .to(".fly .plate", { scale: 1.16, duration: 10 }, 0)
+          .to(".names", { yPercent: -28, scale: 0.86, duration: 3.4 }, 0)
+          .from(".welcome", { y: 70, duration: 3 }, 3.8);
+      }
+      fly
+        .to(".fly .arch", { autoAlpha: 0, duration: 2 }, 5)
+        .to(".names, .cue, .hero-bismillah", { autoAlpha: 0, duration: 2 }, 1.6)
+        .from(".welcome", { autoAlpha: 0, duration: 2.4 }, 3.8)
+        .to({}, { duration: 1 }, 9);
 
-  const petals = ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"];
-  const showPetals = phase === "cover" || phase === "opening" || phase === "rising";
+      gsap.utils.toArray(".rise").forEach((el) =>
+        gsap.from(el, {
+          autoAlpha: 0,
+          y: still ? 0 : 44,
+          duration: 1.1,
+          ease: "power3.out",
+          scrollTrigger: { trigger: el, start: "top 86%" }
+        })
+      );
+      if (still) return;
+
+      gsap.utils.toArray(".roses").forEach((el) =>
+        gsap.from(el.firstChild, {
+          xPercent: -45,
+          yPercent: -45,
+          ease: "none",
+          scrollTrigger: { trigger: el, start: "top bottom", end: "top 45%", scrub: 0.8 }
+        })
+      );
+      gsap.from(".m-route", {
+        strokeDashoffset: 1,
+        duration: 1.6,
+        delay: 0.4,
+        ease: "power2.inOut",
+        scrollTrigger: { trigger: ".map", start: "top 65%" }
+      });
+      gsap.from(".m-pin", {
+        y: -260,
+        autoAlpha: 0,
+        duration: 0.9,
+        delay: 1.8,
+        ease: "bounce.out",
+        scrollTrigger: { trigger: ".map", start: "top 65%" }
+      });
+      const cards = gsap.utils.toArray(".event");
+      cards.forEach((card, i) => {
+        gsap.from(card.querySelectorAll(".khatam path:not(.fill)"), {
+          strokeDashoffset: 1,
+          duration: 1.1,
+          stagger: { amount: 0.7 },
+          ease: "power2.inOut",
+          scrollTrigger: { trigger: card, start: "top 60%" }
+        });
+        if (cards[i + 1] && innerHeight >= 560) {
+          gsap.to(card.querySelector(".event-in"), {
+            scale: 0.9,
+            autoAlpha: 0.25,
+            ease: "none",
+            scrollTrigger: { trigger: cards[i + 1], start: "top bottom", end: "top top", scrub: true }
+          });
+        }
+      });
+      gsap.from(".venue-art > div", {
+        scale: 1.12,
+        ease: "none",
+        scrollTrigger: { trigger: ".venue-art", start: "top bottom", end: "center center", scrub: 0.8 }
+      });
+      gsap.from(".night .arch", {
+        scale: 1.5,
+        ease: "none",
+        scrollTrigger: { trigger: ".night", start: "top bottom", end: "top top", scrub: 0.6 }
+      });
+      gsap.from(".night .plate", {
+        scale: 1.14,
+        ease: "none",
+        scrollTrigger: { trigger: ".night", start: "top bottom", end: "top top", scrub: 0.6 }
+      });
+    }, root);
+    document.fonts?.ready.then(() => ScrollTrigger.refresh());
+    return () => ctx.revert();
+  }, []);
+
+  function play() {
+    const el = audio.current;
+    el.volume = 0.5;
+    el.play().catch(() => setPlaying(false));
+  }
+
+  function breakSeal() {
+    if (opening.current) return;
+    opening.current = true;
+    goFullscreen();
+    play();
+    const finish = () => {
+      scrollTo(0, 0);
+      setOpen(true);
+      ScrollTrigger.refresh();
+      root.current.querySelector("main").focus({ preventScroll: true });
+    };
+    const q = gsap.utils.selector(gate.current);
+    if (calm()) {
+      gsap.to(gate.current, { autoAlpha: 0, duration: 0.4, onComplete: finish });
+      return;
+    }
+    navigator.vibrate?.(20);
+    const wipe = { clipPath: "inset(-30% 100% -30% -10%)" };
+    gsap
+      .timeline({ onComplete: finish })
+      .to(q(".gate-copy"), { autoAlpha: 0, duration: 0.3 }, 0)
+      .to(q(".seal"), { scale: 0.93, duration: 0.14, yoyo: true, repeat: 1 }, 0)
+      .add(() => petalBurst(q(".seal")[0]), 0.28)
+      .to(q(".seal b"), { autoAlpha: 0, duration: 0.35 }, 0.28)
+      .set(q(".letter"), { opacity: 1 }, 1.2)
+      .to(q(".seal-l"), { x: "-46%", y: "70%", rotation: -38, autoAlpha: 0, duration: 0.95, ease: "power2.in" }, 0.28)
+      .to(q(".seal-r"), { x: "46%", y: "78%", rotation: 34, autoAlpha: 0, duration: 0.95, ease: "power2.in" }, 0.28)
+      .to(q(".flap"), { rotationX: 90, duration: 0.5, ease: "power2.in" }, 0.75)
+      .set(q(".flap-back"), { opacity: 1 }, 1.25)
+      .set(q(".flap"), { zIndex: 1 }, 1.25)
+      .to(q(".flap"), { rotationX: 180, duration: 0.55, ease: "power2.out" }, 1.25)
+      .to(q(".letter"), { yPercent: -66, duration: 1.15, ease: "power3.inOut" }, 1.45)
+      .to(q(".gate-box"), { scale: 1.9, duration: 1.5, ease: "power2.in" }, 2.55)
+      .to(gate.current, { autoAlpha: 0, duration: 0.75, ease: "power1.in" }, 3.3)
+      .fromTo(".names .script", wipe, { clipPath: "inset(-30% -10% -30% -10%)", duration: 1.5, stagger: 0.55, ease: "power2.inOut" }, 3.5)
+      .from(".names .and, .names .lead, .hero-bismillah", { opacity: 0, duration: 1 }, 4.2);
+  }
+
+  function sealAgain() {
+    scrollTo(0, 0);
+    opening.current = false;
+    gsap.set([gate.current, ...gate.current.querySelectorAll("*")], { clearProps: "all" });
+    setOpen(false);
+  }
+
+  // Cards are sticky, so a tabbed-to button can sit under the next card: bring its card to the top.
+  function uncover(e, index) {
+    if (!e.target.matches(":focus-visible")) return;
+    const card = e.target.closest(".event");
+    scrollTo(0, card.parentElement.offsetTop + index * card.offsetHeight);
+  }
+
+  function toggleMusic() {
+    if (audio.current.paused) play();
+    else audio.current.pause();
+  }
+
+  const rsvp =
+    RSVP_WHATSAPP &&
+    `https://wa.me/${RSVP_WHATSAPP}?text=${encodeURIComponent(
+      `Assalamu Alaikum! ${guest ? `This is ${guest}. ` : ""}We would love to attend the Nikah of Gafrujama & Sanjeeda. Number of guests: `
+    )}`;
 
   return (
-    <div className={`shell${phase === "cover" ? " is-cover" : ""}`}>
-      <div className="ambiance" aria-hidden="true" />
+    <div ref={root}>
+      <Shapes />
       <audio
-        ref={audioRef}
+        ref={audio}
         src="/music/wedding.mp3"
         loop
-        preload="auto"
-        playsInline
-        onPlay={() => {
-          startedMusic.current = true;
-          setPlaying(true);
-        }}
+        preload="metadata"
+        onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
-        onEnded={() => setPlaying(false)}
       />
-      {showPetals && (
-        <div className="petals" aria-hidden="true">
-          {petals.map((id) => (
-            <span key={id} className={`petal ${id}`} />
-          ))}
-        </div>
-      )}
-      <div className="side left" aria-hidden="true" />
-      <div className="side right" aria-hidden="true" />
-      <header className="topbar">
-        <div className="top-row">
-          <p className="page-label">{label}</p>
-          <button
-            type="button"
-            className={`music${muted ? " is-off" : ""}${playing && !muted ? " is-live" : ""}`}
-            aria-label={!playing || muted ? "Play wedding music" : "Mute wedding music"}
-            onClick={(event) => {
-              event.stopPropagation();
-              const audio = audioRef.current;
-              if (!audio) return;
-              if (!startedMusic.current || audio.paused) {
-                playMusic(true);
-                return;
-              }
-              const next = !muted;
-              setMuted(next);
-              audio.muted = next;
-              if (!next) playMusic(true);
-            }}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 10v4h3l4 3V7L7 10H4z" />
-              {muted ? <path d="M16 9l5 6M21 9l-5 6" /> : <path d="M16 9.5a3 3 0 0 1 0 5M18.2 7a6 6 0 0 1 0 10" />}
-            </svg>
-          </button>
-        </div>
-        <h1 className="couple">
-          Gafrujama <span>&amp;</span> Sanjeeda
-        </h1>
-        <div className="ornament" aria-hidden="true">
-          <span />
-          <i />
-          <span />
-        </div>
-      </header>
 
-      <main className="stage">
-        <div
-          className={`frame phase-${phase}`}
-          style={{ "--dir": dir }}
-          onTouchStart={(event) => {
-            touchX.current = event.changedTouches[0].clientX;
-          }}
-          onTouchEnd={(event) => {
-            if (touchX.current == null) return;
-            const delta = event.changedTouches[0].clientX - touchX.current;
-            touchX.current = null;
-            if (Math.abs(delta) < 48) return;
-            if (delta < 0) forward();
-            else back();
-          }}
-        >
-          {phase === "cover" && (
-            <div className="florals" aria-hidden="true">
-              <Flower className="bloom tl" />
-              <Flower className="bloom tr" />
-              <Flower className="bloom bl" />
-              <Flower className="bloom br" />
+      <div className="gate" ref={gate} inert={open}>
+        <div className="gate-back" />
+        <div className="gate-box">
+          <img className="gate-scene" src="/scene/envelope-scene.webp" alt="" fetchPriority="high" />
+          <div className="letter">
+            <div>
+              <img src="/scene/bismillah.svg" alt="" />
+              <small>The Nikah of</small>
+              <span>Gafrujama</span>
+              <i>&amp;</i>
+              <span>Sanjeeda</span>
             </div>
-          )}
-          {phase !== "browse" ? (
-            <button type="button" className={`box phase-${phase}`} onClick={forward} aria-label={hint}>
-              <img className="under" src="/pages/page-03-opening.png" alt="" />
-              <img className="letter" src="/pages/page-04-invitation.png" alt={PAGES[0].alt} />
-              <span className="lid">
-                <img className="lid-cover" src="/pages/page-01-cover.png" alt="" />
-                <img className="lid-seal" src="/pages/page-02-envelope.png" alt="" />
-                <span className="seal-glow" aria-hidden="true" />
-              </span>
-              <span className="frame-edge" aria-hidden="true" />
-              <span className="burst" aria-hidden="true" />
-              <i className="spark s1" />
-              <i className="spark s2" />
-              <i className="spark s3" />
-              <i className="spark s4" />
-              <i className="spark s5" />
-              <i className="spark s6" />
-            </button>
-          ) : (
-            <button type="button" className={`sheet${turning ? " is-closing" : ""}`} onClick={forward} aria-label={PAGES[page].alt}>
-              <img key={PAGES[page].src} src={PAGES[page].src} alt={PAGES[page].alt} />
-              <span className="frame-edge" aria-hidden="true" />
-              <span className="shimmer" aria-hidden="true" />
-              {page === 1 && (
-                <div className="count-cover">
-                  <p className="count-title">Wedding Countdown</p>
-                  <div className="live-count" role="timer" aria-live="off" aria-label={left.done ? "The wedding celebration has begun" : `${left.days} days, ${left.hours} hours, ${left.minutes} minutes until the wedding`}>
-                    <div className="unit"><strong key={`d-${left.days}`}>{left.days}</strong><span>Days</span></div>
-                    <div className="unit"><strong key={`h-${left.hours}`}>{pad(left.hours)}</strong><span>Hrs</span></div>
-                    <div className="unit"><strong key={`m-${left.minutes}`}>{pad(left.minutes)}</strong><span>Min</span></div>
-                    <div className="unit"><strong key={`s-${left.seconds}`}>{pad(left.seconds)}</strong><span>Sec</span></div>
-                  </div>
-                </div>
-              )}
-            </button>
-          )}
-          {phase === "browse" && page === 3 && (
-            <a
-              className="map-hit"
-              href="https://www.google.com/maps/search/?api=1&query=Ramnagar+Wedding+Hall+Bihar"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Open Ramnagar Wedding Hall, Bihar on Google Maps"
-              onClick={(event) => event.stopPropagation()}
-            />
-          )}
+          </div>
+          <img className="pocket" src="/scene/pocket.webp" alt="" />
+          <div className="flap">
+            <img src="/scene/flap.webp" alt="" />
+            <div className="flap-back" />
+          </div>
+          <div className="seal">
+            <b />
+            <i className="seal-l" />
+            <i className="seal-r" />
+          </div>
         </div>
-      </main>
+        <button type="button" className="gate-button" onClick={breakSeal}>
+          <span className="gate-copy">
+            <span className="for">Assalamu Alaikum</span>
+            {guest && <span className="to">{guest}</span>}
+            <span className="tap">Break the seal to open</span>
+          </span>
+        </button>
+      </div>
 
-      <p className="hint">{hint}</p>
-      <p className="credit">Music: Touching Moments Four — Kevin MacLeod, incompetech.com, CC BY 3.0</p>
+      <button
+        type="button"
+        className={`music${playing ? " on" : ""}`}
+        onClick={toggleMusic}
+        aria-label={playing ? "Pause music" : "Play music"}
+      >
+        <i />
+        <i />
+        <i />
+        <i />
+      </button>
+
+      <main tabIndex={-1} inert={!open}>
+        <section className="fly" data-tab="fly">
+          <div className="pin">
+            <img className="plate" src="/scene/palace-dusk.webp" alt="" />
+            <div className="haze" />
+            <Arabic className="hero-bismillah" src="/scene/bismillah.svg" text={BISMILLAH} />
+            <h1 className="names">
+              <span className="lead">The Nikah of</span>
+              <span className="script">Gafrujama</span>
+              <span className="and">&amp;</span>
+              <span className="script">Sanjeeda</span>
+            </h1>
+            <div className="welcome">
+              <p>By the grace of Allah, and together with their families, they invite you to their Nikah</p>
+              <em>Your presence and your duas will mean the world to us</em>
+            </div>
+            <Arch time="dusk" />
+            <span className="cue" aria-hidden="true">
+              Scroll to step inside
+            </span>
+          </div>
+        </section>
+
+        <section className="ayah" data-tab="ayah">
+          <div className="mihrab">
+            <div>
+              <svg className="crescent" viewBox="0 0 100 100" aria-hidden="true">
+                <path d="M63 12A40 40 0 1 0 88 66A33 33 0 1 1 63 12Z" />
+                <path d="M74 30l3.600 8.600 9.300.7-7.100 6 2.300 9-8.100-4.900-7.900 4.900 2.200-9-7.200-6 9.300-.7z" />
+              </svg>
+              <Arabic className="rise" src="/scene/ayah.svg" text={AYAH} />
+              <p className="rise meaning">
+                And among His signs is that He created for you spouses from among yourselves, so that you may find
+                tranquillity in them, and He placed between you love and mercy. Surely in this are signs for people who
+                reflect.
+              </p>
+              <p className="rise source">Surah Ar-Rum, 30:21</p>
+            </div>
+          </div>
+          <Roses at="bl" />
+          <Roses at="br" />
+        </section>
+
+        <section className="paper when" data-tab="when">
+          <Roses at="tl" />
+          <Roses at="tr" />
+          <h2 className="rise">Save the date</h2>
+          <ScratchDate />
+          <Countdown />
+        </section>
+
+        <section className="events" data-tab="events" aria-label="Wedding events">
+          {EVENTS.map((event, index) => (
+            <article key={event.id} className={`event ${event.id}`}>
+              <div className="event-in">
+                <div className="emblem">
+                  <Khatam />
+                  <EventIcon id={event.id} />
+                </div>
+                <div className="event-text">
+                  <h2>{event.name}</h2>
+                  <p className="also">{event.also}</p>
+                  <p className="event-date">
+                    {event.day}, {event.date}
+                  </p>
+                  <p>{event.time}</p>
+                  <button
+                    type="button"
+                    className="outline"
+                    onFocus={(e) => uncover(e, index)}
+                    onClick={() => addToCalendar(event)}
+                  >
+                    Add to calendar
+                  </button>
+                </div>
+              </div>
+            </article>
+          ))}
+        </section>
+
+        <section className="paper venue" data-tab="venue">
+          <h2 className="rise">Where we celebrate</h2>
+          <div className="venue-art">
+            <div role="img" aria-label="Function Garden at night, its lawn and building lit with lights">
+              {VENUE_PHOTOS.map((src) => (
+                <img key={src} src={src} alt="" />
+              ))}
+            </div>
+          </div>
+          <div className="rise venue-text">
+            <p>With love, we will be waiting for you at</p>
+            <p className="place">{VENUE.name}</p>
+            <p>{VENUE.address}</p>
+          </div>
+          <a className="rise map" href={VENUE.map} target="_blank" rel="noopener noreferrer">
+            <img className="swag" src="/scene/roses-swag.webp" alt="" />
+            <span className="map-view">
+              <VenueMap />
+            </span>
+            <span className="solid">Open in Google Maps</span>
+          </a>
+          <p className="osm">
+            Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors
+          </p>
+          <Roses at="bl" />
+          <Roses at="br" />
+        </section>
+
+        <section className="night" data-tab="night">
+          <img className="plate" src="/scene/palace-night.webp" alt="" />
+          <Arch time="night" />
+          <div className="thanks">
+            <h2>JazakAllah</h2>
+            <p>Your presence and your duas will make our special day complete</p>
+            {rsvp && (
+              <a className="solid" href={rsvp} target="_blank" rel="noopener noreferrer">
+                RSVP on WhatsApp
+              </a>
+            )}
+            <button
+              type="button"
+              className={rsvp ? "outline" : "solid"}
+              onClick={() => window.open(shareLink(), "_blank", "noopener")}
+            >
+              Share on WhatsApp
+            </button>
+            <button type="button" className="text-button" onClick={sealAgain}>
+              Open it again
+            </button>
+          </div>
+          <p className="credit">
+            Music: Touching Moments Four, Kevin MacLeod (incompetech.com),{" "}
+            <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>
+          </p>
+        </section>
+      </main>
+      <Tabs show={open} />
+      <Petals />
     </div>
   );
 }
